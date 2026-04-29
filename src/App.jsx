@@ -245,7 +245,7 @@ async function askModel(messages) {
             content: m.content,
           })),
           {
-            model: 'x-ai/grok-4-1-fast',
+            model: 'x-ai/grok-4.20',
             temperature: 0.9,
             max_tokens: 700,
           }
