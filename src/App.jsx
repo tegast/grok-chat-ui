@@ -31,74 +31,66 @@ function escapeHtml(str) {
 }
 
 function renderInlineHtml(text) {
-  return escapeHtml(text).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  return escapeHtml(text)
+      .replace(/^### (.*$)/gim, '<h3 class="text-base font-bold my-2 text-white/90">$1</h3>') // Хэдеры ###
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>'); // Жирный текст
 }
 
 function renderMessageContent(text, onCopyCode, copiedCodeId) {
-  const lines = text.split(/\r?\n/);
   const blocks = [];
-  let inCode = false;
-  let textBuffer = [];
-  let codeBuffer = [];
+  const regex = /```(\w+)?\n([\s\S]*?)```/g;
 
-  const flushText = () => {
-    if (textBuffer.length) {
-      blocks.push({ type: 'text', value: textBuffer.join('\n') });
-      textBuffer = [];
-    }
-  };
+  let lastIndex = 0;
+  let match;
 
-  const flushCode = () => {
-    if (codeBuffer.length) {
-      blocks.push({ type: 'code', value: codeBuffer.join('\n') });
-      codeBuffer = [];
-    }
-  };
+  while ((match = regex.exec(text)) !== null) {
+    const [fullMatch, lang, code] = match;
 
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      if (inCode) {
-        flushCode();
-        inCode = false;
-      } else {
-        flushText();
-        inCode = true;
-      }
-      continue;
+    // текст ДО кода
+    if (match.index > lastIndex) {
+      blocks.push({
+        type: 'text',
+        value: text.slice(lastIndex, match.index),
+      });
     }
 
-    if (inCode) {
-      codeBuffer.push(line);
-    } else {
-      textBuffer.push(line);
-    }
+    // сам код
+    blocks.push({
+      type: 'code',
+      value: code.trim(),
+      lang: lang || 'plaintext',
+    });
+
+    lastIndex = match.index + fullMatch.length;
   }
 
-  flushText();
-  flushCode();
+  // остаток текста
+  if (lastIndex < text.length) {
+    blocks.push({
+      type: 'text',
+      value: text.slice(lastIndex),
+    });
+  }
 
   return blocks.map((block, idx) => {
     const codeId = `code-${idx}`;
+
     if (block.type === 'code') {
       return (
           <div
-              key={`code-${idx}`}
+              key={codeId}
               className="my-3 overflow-hidden rounded-2xl border border-white/10 bg-black/40"
           >
-            <div
-                className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-[11px] text-white/45">
-              <span>code</span>
+            <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-[11px] text-white/45">
+              <span>{block.lang}</span>
               <button
                   onClick={() => onCopyCode(block.value, codeId)}
                   className="rounded-lg px-2 py-1 transition hover:bg-white/10 hover:text-white"
               >
-                {copiedCodeId === codeId ? (
-                    <Check className="h-3 w-3 text-green-400" />
-                ) : (
-                    'Copy'
-                )}
+                {copiedCodeId === codeId ? '✓' : 'Copy'}
               </button>
             </div>
+
             <pre className="overflow-x-auto p-3 text-xs leading-6 text-white/90">
             <code>{block.value}</code>
           </pre>
@@ -106,28 +98,12 @@ function renderMessageContent(text, onCopyCode, copiedCodeId) {
       );
     }
 
-    return block.value.split('\n').map((line, lineIdx) => {
-      const key = `text-${idx}-${lineIdx}`;
-
-      if (!line.trim()) {
-        return <div key={key} className="h-2" />;
-      }
-
-      if (/^### (.*)$/.test(line)) {
-        return (
-            <h3 key={key} className="mt-3 mb-1 text-lg font-semibold">
-              {line.replace(/^### /, '')}
-            </h3>
-        );
-      }
-
-      if (/^\s*---\s*$/.test(line)) {
-        return <hr key={key} className="my-3 border-white/10" />;
-      }
+    return block.value.split('\n').map((line, i) => {
+      if (!line.trim()) return <div key={i} className="h-2" />;
 
       return (
           <div
-              key={key}
+              key={i}
               className="whitespace-pre-wrap break-words"
               dangerouslySetInnerHTML={{ __html: renderInlineHtml(line) }}
           />
